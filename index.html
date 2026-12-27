@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Little Days</title>
+<meta name="description" content="Save a day out, stop by stop, and turn it into a photobooth strip.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;1,6..96,500&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Little Days</h1><button type="button" id="new">New day</button></header>
+<p id="message" role="status"></p>
+
+<main>
+  <section id="home">
+    <p id="empty" hidden>No days yet. Start one and add your first stop.</p>
+    <div id="days"></div>
+  </section>
+
+  <section id="day" hidden>
+    <div class="paper">
+      <button type="button" id="back" class="plain">← All days</button>
+      <label>Date <input type="date" id="date" required></label>
+      <ol id="stops"></ol>
+
+      <form id="form">
+        <h2 id="form-title">Add a stop</h2>
+        <fieldset>
+          <legend>What was it?</legend>
+          <div id="types"></div>
+        </fieldset>
+        <label id="new-type" hidden>Name your type <input name="newType" maxlength="20" autocomplete="off"></label>
+        <label>Place <input name="place" maxlength="60" required autocomplete="off"></label>
+        <label>Note (optional) <input name="note" maxlength="100" autocomplete="off"></label>
+        <label>Photo or video (optional) <input type="file" name="media" accept="image/*,video/*"></label>
+        <div class="row">
+          <button id="save">Add stop</button>
+          <button type="button" id="cancel" class="plain" hidden>Cancel</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="result">
+      <canvas id="strip" role="img"></canvas>
+      <div class="row">
+        <button type="button" id="play" class="plain light" hidden>Pause</button>
+        <button type="button" id="download">Download picture</button>
+        <button type="button" id="download-video" hidden>Download video</button>
+        <button type="button" id="delete" class="plain light">Delete this day</button>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>Your days are saved only in this browser. Clearing its data erases them.</footer>
+<script src="store.js"></script>
+<script src="strip.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
