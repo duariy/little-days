@@ -125,6 +125,7 @@ function openDay(d) {
   $('new').hidden = true;
   $('day').hidden = false;
   $('date').value = day.date;
+  setMoving(false);
   editStop(null);
   showStyle();
   showDay();
@@ -149,6 +150,7 @@ function showDay() {
     return item;
   }));
   $('download').disabled = $('share').disabled = !day.stops.length;
+  showMover();
   drawn = showStrip();
 }
 
@@ -230,7 +232,7 @@ form.onsubmit = async event => {
   $('save').disabled = true; // so a double click cannot add the stop twice
   const openedDay = day, target = editing;
   try {
-    const stop = { type, place: place.value.trim(), note: note.value.trim(), photo: target?.photo || null, video: target?.video || null };
+    const stop = { type, place: place.value.trim(), note: note.value.trim(), photo: target?.photo || null, video: target?.video || null, view: file ? null : target?.view || null };
     if (file) {
       try { Object.assign(stop, await readMedia(file)); }
       catch { return say('That file couldn’t be opened. Try a JPG or PNG photo, or an MP4 video.'); }
@@ -265,6 +267,83 @@ function showStyle() {
   for (const name of ['names', 'notes', 'date']) fields[name].checked = style[name];
   $('background').hidden = style.size === 'strip';
 }
+
+// Moving photos: drag them on the strip, or pick one and use the sliders.
+const moving = () => !$('mover').hidden;
+
+function setMoving(on) {
+  $('mover').hidden = !on;
+  $('strip').classList.toggle('moving', on);
+  $('move').textContent = on ? 'Done moving' : 'Move photos';
+  $('move').setAttribute('aria-expanded', on);
+}
+
+function showMover() {
+  const chosen = $('which').value;
+  const options = day.stops.flatMap((stop, i) => stop.photo ? [new Option(stop.place, i)] : []);
+  $('which').replaceChildren(...options);
+  if (options.some(o => o.value === chosen)) $('which').value = chosen;
+  $('move').hidden = !options.length;
+  if (!options.length) setMoving(false);
+  showSliders();
+}
+
+function showSliders() {
+  const view = { ...VIEW, ...day.stops[$('which').value]?.view };
+  $('zoom').value = view.zoom;
+  $('move-x').value = view.x;
+  $('move-y').value = view.y;
+}
+
+function setView(stop, change) {
+  stop.view = { ...VIEW, ...stop.view, ...change };
+  const canvas = $('strip');
+  if (player) player.drawOnce();
+  else if (canvas.photos) render(canvas, day, canvas.photos);
+}
+
+$('move').onclick = () => setMoving(!moving());
+$('which').onchange = showSliders;
+for (const [id, key] of [['zoom', 'zoom'], ['move-x', 'x'], ['move-y', 'y']]) {
+  $(id).oninput = () => setView(day.stops[$('which').value], { [key]: Number($(id).value) });
+  $(id).onchange = save;
+}
+
+// Turns a pointer position into a spot inside one photo's frame, allowing for tilt and size.
+function spotIn(frame, event) {
+  const canvas = $('strip'), box = canvas.getBoundingClientRect();
+  const spot = new DOMPoint(
+    (event.clientX - box.left) * canvas.width / box.width,
+    (event.clientY - box.top) * canvas.height / box.height,
+  );
+  return frame.matrix.inverse().transformPoint(spot);
+}
+
+let drag = null;
+$('strip').onpointerdown = event => {
+  if (!moving() || drag) return;
+  for (const frame of $('strip').frames) {
+    const spot = spotIn(frame, event);
+    if (spot.x < frame.x || spot.x > frame.x + frame.w || spot.y < frame.y || spot.y > frame.y + frame.h) continue;
+    drag = { frame, spot, id: event.pointerId, view: { ...VIEW, ...frame.stop.view } };
+    $('strip').setPointerCapture(event.pointerId);
+    $('which').value = day.stops.indexOf(frame.stop);
+    showSliders();
+    event.preventDefault();
+  }
+};
+$('strip').onpointermove = event => {
+  if (event.pointerId !== drag?.id) return;
+  const { frame, spot, view } = drag, now = spotIn(frame, event);
+  const shift = (from, moved, hidden) => hidden < 1 ? from : Math.min(1, Math.max(0, from - moved / hidden));
+  setView(frame.stop, { x: shift(view.x, now.x - spot.x, frame.hiddenX), y: shift(view.y, now.y - spot.y, frame.hiddenY) });
+  showSliders();
+};
+$('strip').onpointerup = $('strip').onpointercancel = event => {
+  if (event.pointerId !== drag?.id) return;
+  drag = null;
+  save();
+};
 
 function swatches(name, colors) {
   return Object.entries(colors).map(([key, color]) => {

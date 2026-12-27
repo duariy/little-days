@@ -10,6 +10,7 @@ A web app that saves a day out, stop by stop, and turns it into a photobooth str
 - Watch videos play inside the strip.
 - Choose a size: Instagram story (1080 × 1920), Instagram post (1080 × 1350) or just the strip. Longer days split into two or three strips side by side.
 - Style it: paper and background colours, black and white or warm photos, a title, and which text to show.
+- Drag photos inside their frames, or zoom in, to choose which part shows.
 - Share it from the phone's share menu, where supported.
 - Download the strip as a picture, or as a silent video of up to 10 seconds.
 - Look back at past days.

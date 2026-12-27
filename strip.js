@@ -35,11 +35,14 @@ const TEXT_FONT = 'Figtree, system-ui, sans-serif';
 const niceDate = date => new Date(date + 'T00:00').toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' });
 
 // Fills the box with a photo or video frame, trimming the edges that do not fit.
-function drawPhoto(c, photo, x, y, w, h) {
+// view says which part to show: x and y go from 0 (left, top) to 1, and zoom from 1 to 3.
+const VIEW = { x: 0.5, y: 0.5, zoom: 1 };
+function drawPhoto(c, photo, view, x, y, w, h) {
   const width = photo.videoWidth || photo.width, height = photo.videoHeight || photo.height;
-  const scale = Math.max(w / width, h / height);
+  const scale = Math.max(w / width, h / height) * view.zoom;
   const sw = w / scale, sh = h / scale;
-  c.drawImage(photo, (width - sw) / 2, (height - sh) / 2, sw, sh, x, y, w, h);
+  c.drawImage(photo, (width - sw) * view.x, (height - sh) * view.y, sw, sh, x, y, w, h);
+  return { hiddenX: width * scale - w, hiddenY: height * scale - h }; // how far it can move
 }
 
 function circle(c, x, y, r, color) {
@@ -175,7 +178,8 @@ function paintStrip(c, stops, media, style, lines) {
   stops.forEach((stop, i) => {
     const y = margin + i * (photo + captionHeight(style));
     if (media[i]) {
-      drawPhoto(c, media[i], margin, y, inside, photo);
+      const room = drawPhoto(c, media[i], { ...VIEW, ...stop.view }, margin, y, inside, photo);
+      c.canvas.frames.push({ stop, x: margin, y, w: inside, h: photo, ...room, matrix: c.getTransform() });
       applyLook(c, style.look, margin, y, inside, photo);
     } else drawCutout(c, stop.type, margin, y, inside, photo);
     c.fillStyle = ink;
@@ -223,6 +227,7 @@ function render(canvas, day, media) {
   const height = size?.height || stripHeight(day.stops.length, style, lines.length);
   if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
   const c = canvas.getContext('2d');
+  canvas.frames = []; // where each photo landed, so it can be dragged
   if (!size) return paintStrip(c, day.stops, media, style, lines);
 
   c.fillStyle = BACKGROUNDS[style.background];
@@ -260,6 +265,7 @@ function render(canvas, day, media) {
 async function drawStrip(canvas, day) {
   // If another drawing starts on this canvas while photos load, the older one gives up.
   const turn = canvas.turn = (canvas.turn || 0) + 1;
+  canvas.photos = null;
   const photos = await Promise.all(day.stops.map(s => s.photo ? createImageBitmap(s.photo).catch(() => null) : null));
   await Promise.all([
     document.fonts.load(`500 34px ${TITLE_FONT}`),
@@ -299,15 +305,16 @@ async function playVideos(canvas, day) {
   const opened = await Promise.all(day.stops.map(s => s.video ? openVideo(s.video).catch(() => null) : null));
   const videos = opened.filter(Boolean);
   let frame = 0;
-  const draw = () => {
-    render(canvas, day, opened.map((video, i) => video?.readyState >= 2 ? video : canvas.photos[i]));
-    frame = requestAnimationFrame(draw);
+  const drawOnce = () => {
+    if (canvas.photos) render(canvas, day, opened.map((video, i) => video?.readyState >= 2 ? video : canvas.photos[i]));
   };
+  const draw = () => { drawOnce(); frame = requestAnimationFrame(draw); };
   const pause = () => { cancelAnimationFrame(frame); videos.forEach(v => v.pause()); };
   return {
     seconds: Math.max(0, ...videos.map(v => v.duration).filter(Number.isFinite)),
     play() { pause(); videos.forEach(v => v.play().catch(() => {})); draw(); },
     pause,
+    drawOnce,
     close() { pause(); videos.forEach(v => closeVideo(v)); },
   };
 }
