@@ -1,6 +1,6 @@
 # Little Days
 
-A web app that saves a day out, stop by stop, and turns it into a photobooth strip you can download.
+A web app that saves a day out, stop by stop, and turns it into a photobooth strip for an Instagram story or post.
 
 ## What it does
 
@@ -8,6 +8,9 @@ A web app that saves a day out, stop by stop, and turns it into a photobooth str
 - Choose a type for each stop: café, matcha, food, walk, shopping, other, or one you create.
 - Edit, remove or reorder stops and watch the strip update.
 - Watch videos play inside the strip.
+- Choose a size: Instagram story (1080 × 1920), Instagram post (1080 × 1350) or just the strip. Longer days split into two or three strips side by side.
+- Style it: paper and background colours, black and white or warm photos, a title, and which text to show.
+- Share it from the phone's share menu, where supported.
 - Download the strip as a picture, or as a silent video of up to 10 seconds.
 - Look back at past days.
 

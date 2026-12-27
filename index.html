@@ -16,6 +16,7 @@
 
 <main>
   <section id="home">
+    <p id="tagline">Turn your day into a photobooth strip, ready for your Instagram story or post.</p>
     <p id="empty" hidden>No days yet. Start one and add your first stop.</p>
     <div id="days"></div>
   </section>
@@ -47,11 +48,34 @@
       <canvas id="strip" role="img"></canvas>
       <div class="row">
         <button type="button" id="play" class="plain light" hidden>Pause</button>
+        <button type="button" id="share" hidden>Share</button>
         <button type="button" id="download">Download picture</button>
         <button type="button" id="download-video" hidden>Download video</button>
         <button type="button" id="delete" class="plain light">Delete this day</button>
       </div>
     </div>
+
+    <form id="style" class="paper">
+      <h2>Style it</h2>
+      <fieldset><legend>Where is it going?</legend><div class="choices">
+        <label><input type="radio" name="size" value="story"> Instagram story</label>
+        <label><input type="radio" name="size" value="post"> Instagram post</label>
+        <label><input type="radio" name="size" value="strip"> Just the strip</label>
+      </div></fieldset>
+      <fieldset><legend>Photos</legend><div class="choices">
+        <label><input type="radio" name="look" value="color"> Colour</label>
+        <label><input type="radio" name="look" value="mono"> Black and white</label>
+        <label><input type="radio" name="look" value="warm"> Warm</label>
+      </div></fieldset>
+      <fieldset><legend>Paper</legend><div class="choices" id="papers"></div></fieldset>
+      <fieldset id="background"><legend>Background</legend><div class="choices" id="backgrounds"></div></fieldset>
+      <label class="wide">Title (optional) <input name="title" maxlength="40" autocomplete="off"></label>
+      <fieldset><legend>Show</legend><div class="choices">
+        <label><input type="checkbox" name="names"> Place names</label>
+        <label><input type="checkbox" name="notes"> Notes</label>
+        <label><input type="checkbox" name="date"> Date</label>
+      </div></fieldset>
+    </form>
   </section>
 </main>
 <footer>Your days are saved only in this browser. Clearing its data erases them.</footer>

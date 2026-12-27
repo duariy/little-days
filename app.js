@@ -5,6 +5,7 @@ const form = $('form');
 let day = null;      // the open day
 let editing = null;  // the stop being edited, or null when adding a new one
 let player = null;   // plays the open day's videos, if it has any
+let drawn = null;    // finishes when the strip on screen is up to date
 
 const ownTypes = new Set(); // types you created, found on your saved stops
 const MAX_VIDEO_MB = 60;
@@ -125,6 +126,7 @@ function openDay(d) {
   $('day').hidden = false;
   $('date').value = day.date;
   editStop(null);
+  showStyle();
   showDay();
   scrollTo(0, 0);
   $('back').focus({ preventScroll: true });
@@ -146,8 +148,8 @@ function showDay() {
     item.append(name, note, row);
     return item;
   }));
-  $('download').disabled = !day.stops.length;
-  showStrip();
+  $('download').disabled = $('share').disabled = !day.stops.length;
+  drawn = showStrip();
 }
 
 // Shows the type choices: the built-in ones, yours, and one for making a new type.
@@ -252,13 +254,69 @@ $('types').onchange = () => {
 $('date').onchange = async () => {
   if (!$('date').value) { $('date').value = day.date; return; }
   day.date = $('date').value;
-  showStrip();
+  drawn = showStrip();
   if (day.stops.length) await save(); // empty days are not kept
 };
 
-$('download').onclick = () => {
+// Puts the open day's style into the style form.
+function showStyle() {
+  const style = styleOf(day), fields = $('style').elements;
+  for (const name of ['size', 'look', 'paper', 'background', 'title']) fields[name].value = style[name];
+  for (const name of ['names', 'notes', 'date']) fields[name].checked = style[name];
+  $('background').hidden = style.size === 'strip';
+}
+
+function swatches(name, colors) {
+  return Object.entries(colors).map(([key, color]) => {
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = name;
+    radio.value = key;
+    const swatch = document.createElement('span');
+    swatch.className = 'swatch';
+    swatch.style.setProperty('--c', color);
+    label.append(radio, swatch, key[0].toUpperCase() + key.slice(1));
+    return label;
+  });
+}
+$('papers').append(...swatches('paper', PAPERS));
+$('backgrounds').append(...swatches('background', BACKGROUNDS));
+
+$('style').onsubmit = event => event.preventDefault();
+$('style').onchange = async () => {
+  const fields = $('style').elements;
+  day.style = {};
+  for (const name of ['size', 'look', 'paper', 'background']) day.style[name] = fields[name].value;
+  for (const name of ['names', 'notes', 'date']) day.style[name] = fields[name].checked;
+  day.style.title = fields.title.value.trim();
+  $('background').hidden = day.style.size === 'strip';
+  drawn = showStrip();
+  if (day.stops.length) await save();
+};
+
+async function stripPicture() {
   const name = `little-days-${day.date}.png`;
-  $('strip').toBlob(blob => saveFile(blob, name));
+  await drawn;
+  const blob = await new Promise(resolve => $('strip').toBlob(resolve));
+  return new File([blob], name, { type: 'image/png' });
+}
+
+$('download').onclick = async () => {
+  const picture = await stripPicture();
+  saveFile(picture, picture.name);
+};
+
+// Phones open their share menu, where Instagram is listed if it is installed.
+$('share').hidden = !navigator.canShare?.({ files: [new File([''], 'test.png', { type: 'image/png' })] });
+$('share').onclick = async () => {
+  try {
+    await navigator.share({ files: [await stripPicture()] });
+  } catch (error) {
+    if (error.name === 'AbortError') return; // the person closed the menu
+    console.error(error);
+    say('Sharing didn’t work here. Download the picture and add it in Instagram instead.');
+  }
 };
 
 $('play').onclick = () => { if (player) setPlaying($('play').textContent === 'Play'); };

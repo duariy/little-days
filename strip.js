@@ -1,4 +1,4 @@
-// Draws a day as a photobooth strip on a canvas.
+// Draws a day on a canvas: as a plain photobooth strip, or arranged for an Instagram story or post.
 
 // Built-in stop types. One you create yourself is stored on the stop as "own:" plus its name.
 const TYPES = {
@@ -18,7 +18,17 @@ function typeOf(key) {
   return { name, color: OWN_COLORS[sum % OWN_COLORS.length], draw: (c, box) => drawTag(c, box, name) };
 }
 
-const STRIP = { width: 600, margin: 36, photo: 396, caption: 96, footer: 84 };
+const STRIP = { width: 600, margin: 36, photo: 396 };
+
+// Sizes in pixels. top and bottom keep the strips clear of Instagram's own buttons.
+const SIZES = {
+  story: { width: 1080, height: 1920, top: 230, bottom: 300 },
+  post: { width: 1080, height: 1350, top: 70, bottom: 70 },
+};
+const PAPERS = { white: '#fffdf9', pink: '#f5c1cf', blue: '#abcfea', sage: '#a9c09b', black: '#231713' };
+const BACKGROUNDS = { walnut: '#3a2118', cream: '#f1e6d6', pink: '#f5c1cf', blue: '#abcfea', sage: '#a9c09b' };
+const STYLE = { size: 'strip', paper: 'white', background: 'walnut', look: 'color', title: '', names: true, notes: true, date: true };
+const styleOf = day => ({ ...STYLE, ...day.style });
 const TITLE_FONT = '"Bodoni Moda", Didot, Georgia, serif';
 const TEXT_FONT = 'Figtree, system-ui, sans-serif';
 
@@ -131,6 +141,122 @@ function drawLine(c, text, x, y, maxWidth) {
   c.fillText(line === text ? text : line + '…', x, y);
 }
 
+// Changes the photo already drawn in this box. Blending is used because Safari lacks canvas filters.
+function applyLook(c, look, x, y, w, h) {
+  if (look === 'color') return;
+  c.save();
+  c.globalCompositeOperation = look === 'mono' ? 'saturation' : 'multiply';
+  c.fillStyle = look === 'mono' ? '#808080' : '#ffdfb0';
+  c.fillRect(x, y, w, h);
+  c.restore();
+}
+
+const captionHeight = style => [24, 62, 96][style.names + style.notes];
+const stripHeight = (rows, style, lines) =>
+  STRIP.margin + Math.max(rows, 1) * (STRIP.photo + captionHeight(style)) + [12, 84, 128][lines];
+
+// The words at the bottom: your title, the date, both or neither.
+function footerText(day, style) {
+  const lines = [];
+  if (style.title) lines.push({ text: style.title, title: true });
+  if (style.date) lines.push({ text: niceDate(day.date) });
+  return lines;
+}
+
+// Draws one paper strip with its top left corner at 0, 0.
+function paintStrip(c, stops, media, style, lines) {
+  const { width, margin, photo } = STRIP;
+  const inside = width - margin * 2, height = stripHeight(stops.length, style, lines.length);
+  const ink = style.paper === 'black' ? '#fffdf9' : '#33201a';
+  c.fillStyle = PAPERS[style.paper];
+  c.fillRect(0, 0, width, height);
+  c.textAlign = 'center';
+
+  stops.forEach((stop, i) => {
+    const y = margin + i * (photo + captionHeight(style));
+    if (media[i]) {
+      drawPhoto(c, media[i], margin, y, inside, photo);
+      applyLook(c, style.look, margin, y, inside, photo);
+    } else drawCutout(c, stop.type, margin, y, inside, photo);
+    c.fillStyle = ink;
+    if (style.names) {
+      c.font = `500 34px ${TITLE_FONT}`;
+      drawLine(c, stop.place, width / 2, y + photo + 40, inside);
+    }
+    if (style.notes) {
+      c.font = `22px ${TEXT_FONT}`;
+      drawLine(c, stop.note, width / 2, y + photo + (style.names ? 71 : 38), inside);
+    }
+  });
+
+  if (!stops.length) {
+    c.fillStyle = style.paper === 'pink' ? '#fffdf9' : '#f5c1cf';
+    c.fillRect(margin, margin, inside, photo);
+    c.fillStyle = '#33201a';
+    c.font = `26px ${TEXT_FONT}`;
+    c.fillText('Your first stop goes here', width / 2, margin + photo / 2);
+  }
+
+  lines.forEach((line, i) => {
+    c.fillStyle = style.paper === 'black' ? '#f5c1cf' : style.paper === 'white' ? '#b04a6b' : ink;
+    c.font = `italic 500 34px ${TITLE_FONT}`;
+    drawLine(c, line.text, width / 2, height - 40 - (lines.length - 1 - i) * 44, inside);
+  });
+}
+
+// Tries one, two and three strips side by side, and keeps whichever makes the photos biggest.
+function bestLayout(count, style, width, height) {
+  let best = null;
+  for (let columns = 1; columns <= 3; columns++) {
+    const rows = Math.ceil(count / columns) || 1;
+    if (columns > 1 && Math.ceil(count / rows) !== columns) continue;
+    const scale = Math.min(width / (columns * (STRIP.width + 60) - 60), height / stripHeight(rows, style, 0));
+    if (!best || scale > best.scale) best = { columns, rows, scale };
+  }
+  return best;
+}
+
+// Draws the whole picture. media holds a photo or playing video for each stop, or null.
+function render(canvas, day, media) {
+  const style = styleOf(day), lines = footerText(day, style), size = SIZES[style.size];
+  const width = size?.width || STRIP.width;
+  const height = size?.height || stripHeight(day.stops.length, style, lines.length);
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+  const c = canvas.getContext('2d');
+  if (!size) return paintStrip(c, day.stops, media, style, lines);
+
+  c.fillStyle = BACKGROUNDS[style.background];
+  c.fillRect(0, 0, width, height);
+  const textHeight = lines.reduce((sum, line) => sum + (line.title ? 84 : 60), 0);
+  const space = height - size.top - size.bottom;
+  const { columns, rows, scale } = bestLayout(day.stops.length, style, width - 180, space - textHeight - 50);
+  const tallest = stripHeight(rows, style, 0) * scale;
+  const top = size.top + (space - tallest - textHeight) / 2;
+
+  for (let i = 0; i < columns; i++) {
+    const from = i * rows, stops = day.stops.slice(from, from + rows);
+    const stripTall = stripHeight(stops.length, style, 0);
+    c.save();
+    c.translate(width / 2 + (i - (columns - 1) / 2) * (STRIP.width + 60) * scale, top + stripTall * scale / 2);
+    c.rotate(i % 2 ? 0.025 : -0.02);
+    c.scale(scale, scale);
+    c.translate(-STRIP.width / 2, -stripTall / 2);
+    c.fillStyle = '#00000040';
+    c.fillRect(12, 16, STRIP.width, stripTall);
+    paintStrip(c, stops, media.slice(from, from + rows), style, []);
+    c.restore();
+  }
+
+  let y = top + tallest + 24;
+  c.textAlign = 'center';
+  c.fillStyle = style.background === 'walnut' ? '#fffdf9' : '#33201a';
+  for (const line of lines) {
+    y += line.title ? 84 : 60;
+    c.font = `italic 500 ${line.title ? 68 : 42}px ${TITLE_FONT}`;
+    drawLine(c, line.text, width / 2, y, width - 160);
+  }
+}
+
 async function drawStrip(canvas, day) {
   // If another drawing starts on this canvas while photos load, the older one gives up.
   const turn = canvas.turn = (canvas.turn || 0) + 1;
@@ -141,38 +267,8 @@ async function drawStrip(canvas, day) {
     document.fonts.load(`22px ${TEXT_FONT}`),
   ]).catch(() => {}); // offline: the fallback fonts are used
   if (canvas.turn !== turn) return;
-
-  const { width, margin, photo, caption, footer } = STRIP;
-  const inside = width - margin * 2;
-  canvas.width = width;
-  canvas.height = margin + Math.max(day.stops.length, 1) * (photo + caption) + footer;
-  const c = canvas.getContext('2d');
-  c.fillStyle = '#fffdf9';
-  c.fillRect(0, 0, canvas.width, canvas.height);
-  c.textAlign = 'center';
-
-  day.stops.forEach((stop, i) => {
-    const y = margin + i * (photo + caption);
-    if (photos[i]) drawPhoto(c, photos[i], margin, y, inside, photo);
-    else drawCutout(c, stop.type, margin, y, inside, photo);
-    c.fillStyle = '#33201a';
-    c.font = `500 34px ${TITLE_FONT}`;
-    drawLine(c, stop.place, width / 2, y + photo + 40, inside);
-    c.font = `22px ${TEXT_FONT}`;
-    drawLine(c, stop.note, width / 2, y + photo + 71, inside);
-  });
-
-  if (!day.stops.length) {
-    c.fillStyle = '#f5c1cf';
-    c.fillRect(margin, margin, inside, photo);
-    c.fillStyle = '#33201a';
-    c.font = `26px ${TEXT_FONT}`;
-    c.fillText('Your first stop goes here', width / 2, margin + photo / 2);
-  }
-
-  c.fillStyle = '#b04a6b';
-  c.font = `italic 500 34px ${TITLE_FONT}`;
-  c.fillText(niceDate(day.date), width / 2, canvas.height - 40);
+  canvas.photos = photos;
+  render(canvas, day, photos);
   canvas.setAttribute('aria-label', `Photobooth strip for ${niceDate(day.date)}: ${day.stops.map(s => s.place).join(', ') || 'no stops yet'}`);
 }
 
@@ -200,21 +296,19 @@ function closeVideo(video) {
 
 // Plays a day's videos inside their frames, on a strip that drawStrip has already drawn.
 async function playVideos(canvas, day) {
-  const c = canvas.getContext('2d');
-  const { width, margin, photo, caption } = STRIP;
   const opened = await Promise.all(day.stops.map(s => s.video ? openVideo(s.video).catch(() => null) : null));
-  const videos = opened.map((video, i) => ({ video, y: margin + i * (photo + caption) })).filter(v => v.video);
+  const videos = opened.filter(Boolean);
   let frame = 0;
   const draw = () => {
-    for (const { video, y } of videos) if (video.readyState >= 2) drawPhoto(c, video, margin, y, width - margin * 2, photo);
+    render(canvas, day, opened.map((video, i) => video?.readyState >= 2 ? video : canvas.photos[i]));
     frame = requestAnimationFrame(draw);
   };
-  const pause = () => { cancelAnimationFrame(frame); videos.forEach(v => v.video.pause()); };
+  const pause = () => { cancelAnimationFrame(frame); videos.forEach(v => v.pause()); };
   return {
-    seconds: Math.max(0, ...videos.map(v => v.video.duration).filter(Number.isFinite)),
-    play() { pause(); videos.forEach(v => v.video.play().catch(() => {})); draw(); },
+    seconds: Math.max(0, ...videos.map(v => v.duration).filter(Number.isFinite)),
+    play() { pause(); videos.forEach(v => v.play().catch(() => {})); draw(); },
     pause,
-    close() { pause(); videos.forEach(v => closeVideo(v.video)); },
+    close() { pause(); videos.forEach(v => closeVideo(v)); },
   };
 }
 
