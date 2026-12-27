@@ -2,6 +2,8 @@
 
 A web app that saves a day out, stop by stop, and turns it into a photobooth strip for an Instagram story or post.
 
+**[Try Little Days](https://duariy.github.io/little-days/)**
+
 ## What it does
 
 - Add a stop with a place, a note, and a photo or video. Stops without either get a paper cut-out drawing.
